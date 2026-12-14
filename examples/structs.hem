@@ -1,0 +1,56 @@
+// structs.hem — user-defined types in Hem
+// ꯀꯨꯝꯍꯧ (kumhei, "shape/form") declares a struct.
+
+struct Point {
+    x: int,
+    y: int,
+}
+
+struct Person {
+    name: str,
+    age: int,
+}
+
+// Meitei Mayek struct, all-Manipuri
+ꯀꯨꯝꯍꯧ ꯃꯄꯨ {
+    ꯃꯤꯡ: str,
+    ꯆꯥꯡ: int,
+}
+
+fn distance_squared(p: Point) -> int {
+    return p.x * p.x + p.y * p.y;
+}
+
+fn main() {
+    // struct literals
+    let p = Point { x: 3, y: 4 };
+    let person = Person { name: "ꯆꯤꯇ꯭ꯔꯥ", age: 25 };
+
+    // field access
+    print(p.x);            // 3
+    print(p.y);            // 4
+    print(person.name);    // ꯆꯤꯇ꯭ꯔꯥ
+    print(person.age);     // 25
+
+    // field assignment
+    p.x = 100;
+    p.y = 200;
+    print(p.x);            // 100
+    print(p.y);            // 200
+
+    // structs through functions
+    print(distance_squared(Point { x: 1, y: 2 }));  // 5
+    print(distance_squared(p));                     // 50000
+
+    // nested-ish: array of structs, structs in loops
+    let total = 0;
+    let points = [Point { x: 1, y: 1 }, Point { x: 2, y: 2 }, Point { x: 3, y: 3 }];
+    for i in 0..len(points) {
+        total = total + points[i].x + points[i].y;
+    }
+    print(total);          // (1+1)+(2+2)+(3+3) = 12
+
+    let m = ꯃꯄꯨ { ꯃꯤꯡ: "ꯍꯦꯝ", ꯆꯥꯡ: 30 };
+    print(m.ꯃꯤꯡ);          // ꯍꯦꯝ
+    print(m.ꯆꯥꯡ);          // 30
+}

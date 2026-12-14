@@ -1,0 +1,11 @@
+fn greet(name: str) -> str {
+    return "ꯀꯥꯏꯕꯥ ꯅꯪ ꯂꯥꯏꯔꯨ, " + name + "!";
+}
+
+fn main() {
+    print("Hello from Hem!");
+    print("ꯍꯧꯖꯤꯛ ꯐꯥꯎꯕ ꯃꯆꯥꯗ ꯃꯅꯥ"); // Manipuri text
+    print(greet("ꯆꯤꯇ꯭ꯔꯥ"));
+    let n = 42;
+    print(n);
+}

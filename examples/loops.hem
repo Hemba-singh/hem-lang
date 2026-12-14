@@ -1,0 +1,19 @@
+// For loops in Hem — English and Manipuri keywords
+// ꯀꯥ (kaa) = for, ꯅꯤ (ni) = in
+
+fn main() {
+    let total = 0;
+    for i in 1..6 {
+        total = total + i;
+    }
+    print(total); // 15
+
+    for x in 0..3 {
+        print("count " + x);
+    }
+
+    // Manipuri: ꯀꯥ ꏏ ꯅꯤ 1..4
+    for ꏏ in 1..4 {
+        print(ꏏ * 10);
+    }
+}

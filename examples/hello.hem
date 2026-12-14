@@ -1,0 +1,30 @@
+// hello.hem — first Hem program
+
+fn add(a: int, b: int) -> int {
+    return a + b;
+}
+
+fn fib(n: int) -> int {
+    if n < 2 {
+        return n;
+    }
+    return fib(n - 1) + fib(n - 2);
+}
+
+fn main() {
+    let x = add(2, 3) * 10;   // 50
+    print(x);
+    print(fib(20));           // 6765
+
+    let i = 0;
+    while i < 3 {
+        print(i);
+        i = i + 1;
+    }
+
+    if x == 50 {
+        print(1);
+    } else {
+        print(0);
+    }
+}

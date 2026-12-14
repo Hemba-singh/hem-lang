@@ -1,0 +1,34 @@
+// Data-carrying enums: Option-style payload variants with binding patterns.
+
+enum Option {
+    Some(int),
+    None,
+}
+
+enum Greeting {
+    Person(str),
+    Nobody,
+}
+
+fn double_if_present(v: Option) -> int {
+    return match v {
+        Option::Some(n) => n * 2,
+        _ => 0,
+    };
+}
+
+fn greet(g: Greeting) -> str {
+    return match g {
+        Greeting::Person(name) => "Hello, " + name + "!",
+        Greeting::Nobody => "Hello, stranger!",
+    };
+}
+
+fn ꯆꯨꯡꯃꯥꯢ() {
+    let a = Option::Some(5);
+    let b = Option::None;
+    print(double_if_present(a));
+    print(double_if_present(b));
+    print(greet(Greeting::Person("ꯆꯤꯇ꯭ꯔꯥ")));
+    print(greet(Greeting::Nobody));
+}

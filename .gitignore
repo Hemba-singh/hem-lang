@@ -1,0 +1,15 @@
+# Rust build artifacts
+/target/
+**/*.rs.bk
+
+# Transpiled output: hemc writes .rs next to the .hem source,
+# and rustc leaves .exe/.pdb beside it
+examples/*.exe
+examples/*.pdb
+examples/*.rs
+
+# Editor / OS noise
+.vscode/
+.idea/
+*.swp
+Thumbs.db

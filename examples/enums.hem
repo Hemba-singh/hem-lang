@@ -1,0 +1,48 @@
+// Enums with pattern matching (ꯆꯩꯐꯥ + ꯃꯆꯨꯡ)
+
+enum Color {
+    Red,
+    Green,
+    Blue,
+}
+
+ꯆꯩꯐꯥ ꯀꯨꯝ {
+    ꯃꯆꯥ,
+    ꯑꯍꯦꯝ,
+}
+
+fn describe(c: Color) -> int {
+    return match c {
+        Color::Red => 1,
+        Color::Green => 2,
+        Color::Blue => 3,
+    };
+}
+
+fn describe_meitei(k: ꯀꯨꯝ) -> str {
+    return match k {
+        ꯀꯨꯝ::ꯃꯆꯥ => "ꯃꯆꯥ",
+        ꯀꯨꯝ::ꯑꯍꯦꯝ => "ꯑꯍꯦꯝ",
+        _ => "?",
+    };
+}
+
+fn ꯆꯨꯡꯃꯥꯢ() {
+    let c = Color::Green;
+    print(describe(c));
+
+    let r = Color::Red;
+    print(describe(r));
+
+    let k = ꯀꯨꯝ::ꯑꯍꯦꯝ;
+    print(describe_meitei(k));
+
+    let fallback = match k {
+        ꯀꯨꯝ::ꯃꯆꯥ => 100,
+        _ => 200,
+    };
+    print(fallback);
+
+    let msg = "picked " + describe(Color::Blue);
+    print(msg);
+}
