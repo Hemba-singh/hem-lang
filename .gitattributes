@@ -1,0 +1,5 @@
+# Treat Hem source as its own language on GitHub (Linguist)
+*.hem text linguist-language=Hem
+
+# Generated transpiler output should not count toward language stats
+*.rs text diff=rust linguist-generated
