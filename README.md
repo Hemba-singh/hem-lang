@@ -1,4 +1,4 @@
-# Hem (헴)
+# Hem lang
 
 **Hem** is a small, readable programming language that transpiles to Rust. It
 supports two ways to write code:
