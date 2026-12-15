@@ -815,9 +815,22 @@ impl<'p> Checker<'p> {
         let rt = self.infer(rhs);
         let (lt, rt) = (lt?, rt?);
         match op {
+            Add if lt == Ty::Str && rt == Ty::Str => Some(Ty::Str),
             Add | Sub | Mul | Div | Rem => {
                 let ok = |t: &Ty| matches!(t, Ty::Int | Ty::Float);
+                let is_concat = op == Add && (lt == Ty::Str || rt == Ty::Str);
                 if !ok(&lt) || !ok(&rt) {
+                    if is_concat {
+                        self.errors.push(CheckError::new(
+                            format!(
+                                "cannot apply `+` to `{}` and `{}` — both sides must be `str`",
+                                lt.display(),
+                                rt.display()
+                            ),
+                            span,
+                        ));
+                        return None;
+                    }
                     self.errors.push(CheckError::new(
                         format!(
                             "cannot apply `{}` to `{}` and `{}` — arithmetic needs `int` or `float`",

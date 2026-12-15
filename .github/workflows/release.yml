@@ -31,12 +31,11 @@ jobs:
         with:
           targets: ${{ matrix.target }}
       - run: cargo build --release --target ${{ matrix.target }}
-        working-directory: hem-lang
       - name: Package
         shell: bash
         run: |
           mkdir -p dist/hem
-          cp hem-lang/target/${{ matrix.target }}/release/${{ matrix.exe }} dist/hem/
+          cp target/${{ matrix.target }}/release/${{ matrix.exe }} dist/hem/
           cp README.md dist/hem/
           tar -czf ${{ matrix.artifact }}.tar.gz -C dist hem
       - uses: actions/upload-artifact@v4
