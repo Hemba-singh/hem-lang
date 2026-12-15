@@ -1,0 +1,11 @@
+[package]
+name = "hem_interp"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+hem_parser = { path = "../hem_parser" }
+hem_lexer = { path = "../hem_lexer" }
+
+[dev-dependencies]
+hem_check = { path = "../hem_check" }

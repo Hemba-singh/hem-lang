@@ -11,6 +11,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "hem_interp"
+version = "0.1.0"
+dependencies = [
+ "hem_check",
+ "hem_lexer",
+ "hem_parser",
+]
+
+[[package]]
 name = "hem_lexer"
 version = "0.1.0"
 
@@ -26,6 +35,7 @@ name = "hemc"
 version = "0.1.0"
 dependencies = [
  "hem_check",
+ "hem_interp",
  "hem_lexer",
  "hem_parser",
 ]

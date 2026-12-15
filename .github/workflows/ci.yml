@@ -13,3 +13,8 @@ jobs:
       - run: cargo run -q -p hemc -- run examples/hello.hem
       - run: cargo run -q -p hemc -- run examples/option.hem
       - run: cargo run -q -p hemc -- run examples/manipuri.hem
+      - run: cargo run -q -p hemc -- run examples/loops.hem
+      - run: cargo run -q -p hemc -- run examples/arrays.hem
+      - run: cargo run -q -p hemc -- run examples/structs.hem
+      - run: cargo run -q -p hemc -- run examples/enums.hem
+      - run: cargo run -q -p hemc -- run examples/strings.hem

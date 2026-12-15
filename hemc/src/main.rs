@@ -2,7 +2,6 @@ use hem_parser::{parse, Expr, ExprKind, FnDecl, Program, Stmt};
 use std::env;
 use std::fs;
 use std::path::PathBuf;
-use std::process::Command;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -35,7 +34,7 @@ fn print_usage() {
 Usage: hem <command> [<file.hem>]
 
 Commands:
-  run <file.hem>     compile and run a Hem program
+  run <file.hem>     run a Hem program directly (built-in interpreter, no rustc needed)
   build <file.hem>   compile to Rust source (writes <file>.rs next to <file>.hem)
   check <file.hem>   parse and type-check without compiling
   new <name>         create a new Hem project in <name>/ with a starter main.hem
@@ -46,8 +45,8 @@ Options:
 
 Tip: `hem hello.hem` is shorthand for `hem run hello.hem`.
 
-Hem needs a Rust toolchain (rustc) on your PATH to compile programs.
-Install it from https://rustup.rs if you don't have one."
+`hem run` needs no external tools. `hem build` produces Rust source —
+compile it with rustc (https://rustup.rs) if you want a native binary."
     );
 }
 
@@ -131,38 +130,30 @@ fn handle_run(path: Option<&str>) {
         print_usage();
         std::process::exit(1);
     };
-    let out = match build(path) {
-        Ok(out) => out,
-        Err(e) => {
-            eprintln!("error: {e}");
-            std::process::exit(1);
-        }
-    };
-    let out = fs::canonicalize(&out).map_err(|e| format!("cannot resolve {}: {e}", out.display())).unwrap();
-    let exe = out.with_extension("exe");
-    let status = Command::new("rustc")
-        .arg("-A")
-        .arg("warnings")
-        .arg(&out)
-        .arg("-o")
-        .arg(&exe)
-        .status()
-        .and_then(|s| {
-            if s.success() {
-                Command::new(&exe).status()
-            } else {
-                std::process::exit(1);
-            }
-        });
-    if let Err(e) = status {
+    let (program, src) = parse_and_check(path);
+    if let Err(e) = hem_interp::run_stdout(&program, &src) {
         eprintln!("error: {e}");
         std::process::exit(1);
     }
 }
 
-fn build(path: &str) -> Result<PathBuf, String> {
-    let src = fs::read_to_string(path).map_err(|e| format!("cannot read {path}: {e}"))?;
-    let program = parse(&src).map_err(|e| render_parse_error(path, &src, &e))?;
+/// Reads, parses and type-checks a Hem file, printing rendered errors and
+/// exiting on failure. Returns the AST plus the source (for error spans).
+fn parse_and_check(path: &str) -> (Program, String) {
+    let src = match fs::read_to_string(path) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("error: cannot read {path}: {e}");
+            std::process::exit(1);
+        }
+    };
+    let program = match parse(&src) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("{}", render_parse_error(path, &src, &e));
+            std::process::exit(1);
+        }
+    };
     let errors = hem_check::check(&program);
     if !errors.is_empty() {
         for e in &errors {
@@ -171,6 +162,11 @@ fn build(path: &str) -> Result<PathBuf, String> {
         eprintln!("error: could not compile `{path}` due to {} previous error{}", errors.len(), if errors.len() == 1 { "" } else { "s" });
         std::process::exit(1);
     }
+    (program, src)
+}
+
+fn build(path: &str) -> Result<PathBuf, String> {
+    let (program, _src) = parse_and_check(path);
     let rust_src = transpile(&program);
 
     let out = PathBuf::from(path).with_extension("rs");

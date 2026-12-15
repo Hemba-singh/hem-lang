@@ -1,7 +1,8 @@
 # Hem lang
 
-**Hem** is a small, readable programming language that transpiles to Rust. It
-supports two ways to write code:
+**Hem** is a small, readable programming language. It runs directly via a
+built-in interpreter (`hem run` — no Rust toolchain needed) and can also
+transpile to Rust (`hem build`). It supports two ways to write code:
 
 - **English keywords** — `fn`, `let`, `if`, `else`, `while`, `for`, `in`,
   `return`, `struct`, `enum`, `match`, `true`, `false`
@@ -15,8 +16,8 @@ Identifiers can use Meitei Mayek letters too. The entry point is `main`
 
 ## Quick start
 
-Install Hem with one command (prebuilt binaries, no Rust needed to download
-them — you'll just need `rustc` to actually compile programs, see below):
+Install Hem with one command (prebuilt binaries — **no Rust toolchain needed
+to run Hem programs**):
 
 **Windows (PowerShell):**
 
@@ -53,16 +54,21 @@ hemc run hello/src/main.hem
 
 ## Requirements
 
-Hem is a transpiler: it turns `.hem` files into Rust source and invokes
-`rustc` to compile them. You need a working **Rust toolchain** on your PATH
-(`rustc` ≥ 1.75) — install it from [rustup.rs](https://rustup.rs). Hem itself
-is a single static binary.
+**None for running programs.** `hem run` executes Hem directly with a
+built-in tree-walking interpreter — a single static binary, no Rust
+toolchain, no external tools.
+
+Optionally, `hem build` transpiles `.hem` files to Rust source
+(`<file>.rs`). To compile that output into a native binary yourself, you
+need a Rust toolchain (`rustc` ≥ 1.75) — install it from
+[rustup.rs](https://rustup.rs).
 
 ```
 hem-lang/
 ├── hem_lexer/    tokens (rustc_lexer-style cursor, spans)
 ├── hem_parser/   recursive-descent parser → AST
 ├── hem_check/    symbol table + type checker
+├── hem_interp/   tree-walking interpreter (powers `hem run`)
 ├── hemc/         transpiler + driver (the `hemc` binary)
 └── examples/     .hem sample programs
 ```
@@ -75,9 +81,9 @@ hem 0.1.0 — the Hem compiler
 Usage: hem <command> [<file.hem>]
 
 Commands:
-  run <file.hem>     compile and run a Hem program
-  build <file.hem>   compile to Rust source (writes <file>.rs next to <file>.hem)
-  check <file.hem>   parse and type-check without compiling
+  run <file.hem>     run a Hem program directly (built-in interpreter)
+  build <file.hem>   transpile to Rust source (writes <file>.rs next to <file>.hem)
+  check <file.hem>   parse and type-check without running
   new <name>         create a new Hem project in <name>/ with a starter main.hem
 ```
 
@@ -85,7 +91,7 @@ Tips:
 - `hemc hello.hem` is shorthand for `hemc run hello.hem`
 - errors point at the exact spot: `file:line:col`, the source line, and a
   `^^^^` caret underneath — both for parse errors and type errors
-- `hemc check` is handy in an editor/CI: it validates without compiling
+- `hemc check` is handy in an editor/CI: it validates without running
 
 Run an example from a checkout:
 
@@ -171,13 +177,15 @@ cargo test --workspace
 
 `hem_lexer` has 14 token tests, `hem_parser` has 24 AST tests (expressions,
 control flow, functions, structs, enums, payload variants, binding patterns),
-and `hem_check` has 15 type-checker tests (name resolution, arity, type
-mismatches, match arms, spans).
+`hem_check` has 15 type-checker tests (name resolution, arity, type
+mismatches, match arms, spans), and `hem_interp` has 12 interpreter tests
+covering the full language, including runtime errors with `file:line:col`.
 
 ## Status / roadmap
 
 Working today: lexer, parser, type checker with rustc-style spanned errors,
-transpiler, CLI (`run`/`build`/`check`/`new`), release pipeline.
+built-in interpreter (runs programs with zero external tools), transpiler,
+CLI (`run`/`build`/`check`/`new`), release pipeline.
 Natural next steps: `Option` prelude (no need to re-declare it), methods on
 structs, slices/`Vec` growth, a REPL, and eventually self-hosting the
 compiler in Hem.

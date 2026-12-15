@@ -4,5 +4,6 @@ members = [
     "hem_lexer",
     "hem_parser",
     "hem_check",
+    "hem_interp",
     "hemc",
 ]
