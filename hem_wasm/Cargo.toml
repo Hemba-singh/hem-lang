@@ -1,0 +1,14 @@
+[package]
+name = "hem_wasm"
+version = "0.2.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+wasm-bindgen = "0.2"
+hem_lexer = { path = "../hem_lexer" }
+hem_parser = { path = "../hem_parser" }
+hem_check = { path = "../hem_check" }
+hem_interp = { path = "../hem_interp" }

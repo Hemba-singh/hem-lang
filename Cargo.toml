@@ -6,4 +6,5 @@ members = [
     "hem_check",
     "hem_interp",
     "hemc",
+    "hem_wasm",
 ]
