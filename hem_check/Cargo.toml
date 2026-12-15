@@ -1,0 +1,8 @@
+[package]
+name = "hem_check"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+hem_lexer = { path = "../hem_lexer" }
+hem_parser = { path = "../hem_parser" }

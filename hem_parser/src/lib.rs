@@ -1,15 +1,32 @@
 //! Hem parser — token stream to AST.
 
-use hem_lexer::{tokenize, Token, TokenKind};
+use hem_lexer::{tokenize, Span, Token, TokenKind};
 
 #[derive(Debug)]
 pub struct ParseError {
     pub message: String,
     pub token_text: String,
+    pub span: Span,
 }
 
-#[derive(Debug, PartialEq)]
-pub enum Expr {
+/// An expression with the source span it was parsed from.
+///
+/// Equality is structural only — spans are metadata and don't participate,
+/// so tests and tools can compare parsed expressions to hand-built ones.
+#[derive(Debug, Clone)]
+pub struct Expr {
+    pub span: Span,
+    pub kind: ExprKind,
+}
+
+impl PartialEq for Expr {
+    fn eq(&self, other: &Self) -> bool {
+        self.kind == other.kind
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum ExprKind {
     Int(i64),
     Float(f64),
     Bool(bool),
@@ -56,13 +73,20 @@ pub enum Expr {
     },
 }
 
-#[derive(Debug, PartialEq)]
+impl Expr {
+    pub fn new(span: Span, kind: ExprKind) -> Expr {
+        Expr { span, kind }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct MatchArm {
     pub pattern: Pattern,
     pub body: Expr,
+    pub span: Span,
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Pattern {
     Variant {
         enum_name: String,
@@ -236,7 +260,11 @@ impl Parser {
     }
 
     fn error(&self, message: &str) -> ParseError {
-        ParseError { message: message.to_string(), token_text: self.peek().text.clone() }
+        ParseError {
+            message: message.to_string(),
+            token_text: self.peek().text.clone(),
+            span: self.peek().span,
+        }
     }
 
     fn parse_program(&mut self) -> Result<Program, ParseError> {
@@ -448,7 +476,8 @@ impl Parser {
         while self.peek_kind() == TokenKind::OrOr {
             self.bump();
             let rhs = self.parse_and()?;
-            lhs = Expr::Binary { op: BinOp::Or, lhs: Box::new(lhs), rhs: Box::new(rhs) };
+            let span = lhs.span.join(rhs.span);
+            lhs = Expr::new(span, ExprKind::Binary { op: BinOp::Or, lhs: Box::new(lhs), rhs: Box::new(rhs) });
         }
         Ok(lhs)
     }
@@ -458,7 +487,8 @@ impl Parser {
         while self.peek_kind() == TokenKind::AndAnd {
             self.bump();
             let rhs = self.parse_comparison()?;
-            lhs = Expr::Binary { op: BinOp::And, lhs: Box::new(lhs), rhs: Box::new(rhs) };
+            let span = lhs.span.join(rhs.span);
+            lhs = Expr::new(span, ExprKind::Binary { op: BinOp::And, lhs: Box::new(lhs), rhs: Box::new(rhs) });
         }
         Ok(lhs)
     }
@@ -477,7 +507,8 @@ impl Parser {
             };
             self.bump();
             let rhs = self.parse_additive()?;
-            lhs = Expr::Binary { op, lhs: Box::new(lhs), rhs: Box::new(rhs) };
+            let span = lhs.span.join(rhs.span);
+            lhs = Expr::new(span, ExprKind::Binary { op, lhs: Box::new(lhs), rhs: Box::new(rhs) });
         }
         Ok(lhs)
     }
@@ -492,7 +523,8 @@ impl Parser {
             };
             self.bump();
             let rhs = self.parse_multiplicative()?;
-            lhs = Expr::Binary { op, lhs: Box::new(lhs), rhs: Box::new(rhs) };
+            let span = lhs.span.join(rhs.span);
+            lhs = Expr::new(span, ExprKind::Binary { op, lhs: Box::new(lhs), rhs: Box::new(rhs) });
         }
         Ok(lhs)
     }
@@ -508,7 +540,8 @@ impl Parser {
             };
             self.bump();
             let rhs = self.parse_unary()?;
-            lhs = Expr::Binary { op, lhs: Box::new(lhs), rhs: Box::new(rhs) };
+            let span = lhs.span.join(rhs.span);
+            lhs = Expr::new(span, ExprKind::Binary { op, lhs: Box::new(lhs), rhs: Box::new(rhs) });
         }
         Ok(lhs)
     }
@@ -516,14 +549,16 @@ impl Parser {
     fn parse_unary(&mut self) -> Result<Expr, ParseError> {
         match self.peek_kind() {
             TokenKind::Minus => {
-                self.bump();
+                let start = self.bump().span;
                 let expr = self.parse_unary()?;
-                Ok(Expr::Unary { op: UnOp::Neg, expr: Box::new(expr) })
+                let span = start.join(expr.span);
+                Ok(Expr::new(span, ExprKind::Unary { op: UnOp::Neg, expr: Box::new(expr) }))
             }
             TokenKind::Bang => {
-                self.bump();
+                let start = self.bump().span;
                 let expr = self.parse_unary()?;
-                Ok(Expr::Unary { op: UnOp::Not, expr: Box::new(expr) })
+                let span = start.join(expr.span);
+                Ok(Expr::new(span, ExprKind::Unary { op: UnOp::Not, expr: Box::new(expr) }))
             }
             _ => self.parse_postfix(),
         }
@@ -532,34 +567,36 @@ impl Parser {
     fn parse_primary(&mut self) -> Result<Expr, ParseError> {
         match self.peek_kind() {
             TokenKind::Int => {
-                let text = self.bump().text;
-                let value: i64 = text.parse().map_err(|_| self.error("invalid integer literal"))?;
-                Ok(Expr::Int(value))
+                let tok = self.bump();
+                let value: i64 = tok.text.parse().map_err(|_| self.error("invalid integer literal"))?;
+                Ok(Expr::new(tok.span, ExprKind::Int(value)))
             }
             TokenKind::Float => {
-                let text = self.bump().text;
-                let value: f64 = text.parse().map_err(|_| self.error("invalid float literal"))?;
-                Ok(Expr::Float(value))
+                let tok = self.bump();
+                let value: f64 = tok.text.parse().map_err(|_| self.error("invalid float literal"))?;
+                Ok(Expr::new(tok.span, ExprKind::Float(value)))
             }
             TokenKind::Str => {
-                let text = self.bump().text;
-                Ok(Expr::Str(unescape(&text[1..text.len() - 1])))
+                let tok = self.bump();
+                let text = unescape(&tok.text[1..tok.text.len() - 1]);
+                Ok(Expr::new(tok.span, ExprKind::Str(text)))
             }
             TokenKind::True => {
-                self.bump();
-                Ok(Expr::Bool(true))
+                let span = self.bump().span;
+                Ok(Expr::new(span, ExprKind::Bool(true)))
             }
             TokenKind::False => {
-                self.bump();
-                Ok(Expr::Bool(false))
+                let span = self.bump().span;
+                Ok(Expr::new(span, ExprKind::Bool(false)))
             }
             TokenKind::Match => {
-                self.bump();
-                let scrutinee = self.expect(TokenKind::Ident)?.text;
-                let scrutinee = Expr::Ident(scrutinee);
+                let start = self.bump().span;
+                let scrutinee = self.expect(TokenKind::Ident)?;
+                let scrutinee = Expr::new(scrutinee.span, ExprKind::Ident(scrutinee.text));
                 self.expect(TokenKind::LBrace)?;
                 let mut arms = Vec::new();
                 while self.peek_kind() != TokenKind::RBrace {
+                    let arm_start = self.peek().span;
                     let pattern = if self.peek_kind() == TokenKind::Ident
                         && self.peek().text != "_"
                     {
@@ -581,26 +618,31 @@ impl Parser {
                     };
                     self.expect(TokenKind::FatArrow)?;
                     let body = self.parse_expr()?;
-                    arms.push(MatchArm { pattern, body });
+                    let span = arm_start.join(body.span);
+                    arms.push(MatchArm { pattern, body, span });
                     if self.peek_kind() == TokenKind::Comma {
                         self.bump();
                     }
                 }
-                self.expect(TokenKind::RBrace)?;
-                Ok(Expr::Match { scrutinee: Box::new(scrutinee), arms })
+                let end = self.expect(TokenKind::RBrace)?.span;
+                Ok(Expr::new(start.join(end), ExprKind::Match { scrutinee: Box::new(scrutinee), arms }))
             }
             TokenKind::Ident => {
-                let name = self.bump().text;
+                let tok = self.bump();
+                let name = tok.text;
                 if self.peek_kind() == TokenKind::ColonColon {
                     self.bump();
-                    let variant = self.expect(TokenKind::Ident)?.text;
+                    let variant = self.expect(TokenKind::Ident)?;
+                    let vtext = variant.text;
                     if self.peek_kind() == TokenKind::LParen {
                         self.bump();
                         let value = self.parse_expr()?;
-                        self.expect(TokenKind::RParen)?;
-                        Ok(Expr::VariantConstr { enum_name: name, variant, value: Box::new(value) })
+                        let end = self.expect(TokenKind::RParen)?.span;
+                        let span = tok.span.join(end);
+                        Ok(Expr::new(span, ExprKind::VariantConstr { enum_name: name, variant: vtext, value: Box::new(value) }))
                     } else {
-                        Ok(Expr::VariantPath { enum_name: name, variant })
+                        let span = tok.span.join(variant.span);
+                        Ok(Expr::new(span, ExprKind::VariantPath { enum_name: name, variant: vtext }))
                     }
                 } else if self.peek_kind() == TokenKind::LParen {
                     self.bump();
@@ -615,8 +657,8 @@ impl Parser {
                             }
                         }
                     }
-                    self.expect(TokenKind::RParen)?;
-                    Ok(Expr::Call { callee: name, args })
+                    let end = self.expect(TokenKind::RParen)?.span;
+                    Ok(Expr::new(tok.span.join(end), ExprKind::Call { callee: name, args }))
                 } else if self.peek_kind() == TokenKind::LBrace
                     && self.tokens.get(self.pos + 1).map(|t| &t.kind) == Some(&TokenKind::Ident)
                     && self.tokens.get(self.pos + 2).map(|t| &t.kind) == Some(&TokenKind::Colon)
@@ -632,10 +674,10 @@ impl Parser {
                             self.bump();
                         }
                     }
-                    self.expect(TokenKind::RBrace)?;
-                    Ok(Expr::StructLit { name, fields })
+                    let end = self.expect(TokenKind::RBrace)?.span;
+                    Ok(Expr::new(tok.span.join(end), ExprKind::StructLit { name, fields }))
                 } else {
-                    Ok(Expr::Ident(name))
+                    Ok(Expr::new(tok.span, ExprKind::Ident(name)))
                 }
             }
             TokenKind::LParen => {
@@ -645,7 +687,7 @@ impl Parser {
                 Ok(expr)
             }
             TokenKind::LBracket => {
-                self.bump();
+                let start = self.bump().span;
                 let mut items = Vec::new();
                 if self.peek_kind() != TokenKind::RBracket {
                     loop {
@@ -657,8 +699,8 @@ impl Parser {
                         }
                     }
                 }
-                self.expect(TokenKind::RBracket)?;
-                Ok(Expr::Array(items))
+                let end = self.expect(TokenKind::RBracket)?.span;
+                Ok(Expr::new(start.join(end), ExprKind::Array(items)))
             }
             _ => Err(self.error("expected expression")),
         }
@@ -670,12 +712,15 @@ impl Parser {
             if self.peek_kind() == TokenKind::LBracket {
                 self.bump();
                 let index = self.parse_expr()?;
-                self.expect(TokenKind::RBracket)?;
-                expr = Expr::Index { base: Box::new(expr), index: Box::new(index) };
+                let end = self.expect(TokenKind::RBracket)?.span;
+                let span = expr.span.join(end);
+                expr = Expr::new(span, ExprKind::Index { base: Box::new(expr), index: Box::new(index) });
             } else if self.peek_kind() == TokenKind::Dot {
                 self.bump();
-                let field = self.expect(TokenKind::Ident)?.text;
-                expr = Expr::Field { base: Box::new(expr), field };
+                let field = self.expect(TokenKind::Ident)?;
+                let span = expr.span.join(field.span);
+                let field = field.text;
+                expr = Expr::new(span, ExprKind::Field { base: Box::new(expr), field });
             } else {
                 break;
             }
@@ -724,14 +769,17 @@ mod tests {
     fn precedence_works() {
         let prog = parse("fn main() { let x = 1 + 2 * 3; }").expect("parse failed");
         match &prog.fns[0].body[0] {
-            Stmt::Let { init: Expr::Binary { op, lhs, rhs }, .. } => {
-                assert_eq!(*op, BinOp::Add);
-                assert_eq!(**lhs, Expr::Int(1));
-                match &**rhs {
-                    Expr::Binary { op, .. } => assert_eq!(*op, BinOp::Mul),
-                    other => panic!("expected mul, got {other:?}"),
+            Stmt::Let { init, .. } => match &init.kind {
+                ExprKind::Binary { op, lhs, rhs } => {
+                    assert_eq!(*op, BinOp::Add);
+                    assert_eq!(lhs.kind, ExprKind::Int(1));
+                    match &rhs.kind {
+                        ExprKind::Binary { op, .. } => assert_eq!(*op, BinOp::Mul),
+                        other => panic!("expected mul, got {other:?}"),
+                    }
                 }
-            }
+                other => panic!("expected binary, got {other:?}"),
+            },
             other => panic!("expected let, got {other:?}"),
         }
     }
@@ -740,11 +788,14 @@ mod tests {
     fn string_parses_with_escapes() {
         let prog = parse(r#"fn main() { print("hello\nworld \"x\""); }"#).expect("parse failed");
         match &prog.fns[0].body[0] {
-            Stmt::Expr(Expr::Call { callee, args }) => {
-                assert_eq!(callee, "print");
-                assert_eq!(args[0], Expr::Str("hello\nworld \"x\"".to_string()));
-            }
-            other => panic!("expected call, got {other:?}"),
+            Stmt::Expr(expr) => match &expr.kind {
+                ExprKind::Call { callee, args } => {
+                    assert_eq!(callee, "print");
+                    assert_eq!(args[0].kind, ExprKind::Str("hello\nworld \"x\"".to_string()));
+                }
+                other => panic!("expected call, got {other:?}"),
+            },
+            other => panic!("expected expr stmt, got {other:?}"),
         }
     }
 
@@ -752,9 +803,12 @@ mod tests {
     fn meitei_mayek_string_parses() {
         let prog = parse(r#"fn main() { print("ꯀꯥꯏꯕꯥ ꯅꯪ ꯂꯥꯏꯔꯨ"); }"#).expect("parse failed");
         match &prog.fns[0].body[0] {
-            Stmt::Expr(Expr::Call { args, .. }) => {
-                assert_eq!(args[0], Expr::Str("ꯀꯥꯏꯕꯥ ꯅꯪ ꯂꯥꯏꯔꯨ".to_string()));
-            }
+            Stmt::Expr(expr) => match &expr.kind {
+                ExprKind::Call { args, .. } => {
+                    assert_eq!(args[0].kind, ExprKind::Str("ꯀꯥꯏꯕꯥ ꯅꯪ ꯂꯥꯏꯔꯨ".to_string()));
+                }
+                other => panic!("expected call, got {other:?}"),
+            },
             other => panic!("expected call, got {other:?}"),
         }
     }
@@ -765,8 +819,8 @@ mod tests {
         match &prog.fns[0].body[0] {
             Stmt::For { var, start, end, body } => {
                 assert_eq!(var, "i");
-                assert_eq!(*start, Expr::Int(0));
-                assert_eq!(*end, Expr::Int(5));
+                assert_eq!(start.kind, ExprKind::Int(0));
+                assert_eq!(end.kind, ExprKind::Int(5));
                 assert_eq!(body.len(), 1);
             }
             other => panic!("expected for, got {other:?}"),
@@ -779,8 +833,8 @@ mod tests {
         match &prog.fns[0].body[0] {
             Stmt::For { var, start, end, .. } => {
                 assert_eq!(var, "ꏏ");
-                assert_eq!(*start, Expr::Int(0));
-                assert_eq!(*end, Expr::Int(3));
+                assert_eq!(start.kind, ExprKind::Int(0));
+                assert_eq!(end.kind, ExprKind::Int(3));
             }
             other => panic!("expected for, got {other:?}"),
         }
@@ -791,7 +845,12 @@ mod tests {
         let prog = parse("fn main() { let a = [1, 2, 3]; }").expect("parse failed");
         match &prog.fns[0].body[0] {
             Stmt::Let { init, .. } => {
-                assert_eq!(*init, Expr::Array(vec![Expr::Int(1), Expr::Int(2), Expr::Int(3)]));
+                let expected = ExprKind::Array(vec![
+                    Expr::new(Span::ZERO, ExprKind::Int(1)),
+                    Expr::new(Span::ZERO, ExprKind::Int(2)),
+                    Expr::new(Span::ZERO, ExprKind::Int(3)),
+                ]);
+                assert_eq!(init.kind, expected);
             }
             other => panic!("expected let, got {other:?}"),
         }
@@ -801,12 +860,15 @@ mod tests {
     fn index_expression_parses() {
         let prog = parse("fn main() { print(a[0] + a[1]); }").expect("parse failed");
         match &prog.fns[0].body[0] {
-            Stmt::Expr(Expr::Call { args, .. }) => match &args[0] {
-                Expr::Binary { lhs, rhs, .. } => {
-                    assert_eq!(**lhs, Expr::Index { base: Box::new(Expr::Ident("a".into())), index: Box::new(Expr::Int(0)) });
-                    assert_eq!(**rhs, Expr::Index { base: Box::new(Expr::Ident("a".into())), index: Box::new(Expr::Int(1)) });
-                }
-                other => panic!("expected binary, got {other:?}"),
+            Stmt::Expr(expr) => match &expr.kind {
+                ExprKind::Call { args, .. } => match &args[0].kind {
+                    ExprKind::Binary { lhs, rhs, .. } => {
+                        assert_eq!(lhs.kind, ExprKind::Index { base: Box::new(Expr::new(Span::ZERO, ExprKind::Ident("a".into()))), index: Box::new(Expr::new(Span::ZERO, ExprKind::Int(0))) });
+                        assert_eq!(rhs.kind, ExprKind::Index { base: Box::new(Expr::new(Span::ZERO, ExprKind::Ident("a".into()))), index: Box::new(Expr::new(Span::ZERO, ExprKind::Int(1))) });
+                    }
+                    other => panic!("expected binary, got {other:?}"),
+                },
+                other => panic!("expected call, got {other:?}"),
             },
             other => panic!("expected call, got {other:?}"),
         }
@@ -818,8 +880,8 @@ mod tests {
         match &prog.fns[0].body[0] {
             Stmt::Assign { name, index, value } => {
                 assert_eq!(name, "a");
-                assert_eq!(*index, Some(Expr::Int(2)));
-                assert_eq!(*value, Expr::Int(5));
+                assert_eq!(index.as_ref().map(|e| e.kind.clone()), Some(ExprKind::Int(2)));
+                assert_eq!(value.kind, ExprKind::Int(5));
             }
             other => panic!("expected assign, got {other:?}"),
         }
@@ -829,13 +891,19 @@ mod tests {
     fn meitei_mayek_array_parses() {
         let prog = parse("fn main() { let ꯑꯔꯤꯕ = [10, 20]; ꯑꯔꯤꯕ[1] = 30; ꯑꯔꯨꯅꯥ(ꯑꯔꯤꯕ[1]); }").expect("parse failed");
         match &prog.fns[0].body[1] {
-            Stmt::Assign { name, index: Some(Expr::Int(1)), .. } => assert_eq!(name, "ꯑꯔꯤꯕ"),
+            Stmt::Assign { name, index, .. } => {
+                assert_eq!(name, "ꯑꯔꯤꯕ");
+                assert_eq!(index.as_ref().map(|e| e.kind.clone()), Some(ExprKind::Int(1)));
+            }
             other => panic!("expected index assign, got {other:?}"),
         }
         match &prog.fns[0].body[2] {
-            Stmt::Expr(Expr::Call { args, .. }) => {
-                assert_eq!(args[0], Expr::Index { base: Box::new(Expr::Ident("ꯑꯔꯤꯕ".into())), index: Box::new(Expr::Int(1)) });
-            }
+            Stmt::Expr(expr) => match &expr.kind {
+                ExprKind::Call { args, .. } => {
+                    assert_eq!(args[0].kind, ExprKind::Index { base: Box::new(Expr::new(Span::ZERO, ExprKind::Ident("ꯑꯔꯤꯕ".into()))), index: Box::new(Expr::new(Span::ZERO, ExprKind::Int(1))) });
+                }
+                other => panic!("expected call, got {other:?}"),
+            },
             other => panic!("expected call, got {other:?}"),
         }
     }
@@ -858,14 +926,14 @@ mod tests {
         match &prog.fns[0].body[0] {
             Stmt::Let { name, init, .. } => {
                 assert_eq!(name, "p");
-                match init {
-                    Expr::StructLit { name, fields } => {
+                match &init.kind {
+                    ExprKind::StructLit { name, fields } => {
                         assert_eq!(name, "Point");
                         assert_eq!(fields.len(), 2);
                         assert_eq!(fields[0].0, "x");
-                        assert_eq!(fields[0].1, Expr::Int(10));
+                        assert_eq!(fields[0].1.kind, ExprKind::Int(10));
                         assert_eq!(fields[1].0, "y");
-                        assert_eq!(fields[1].1, Expr::Int(20));
+                        assert_eq!(fields[1].1.kind, ExprKind::Int(20));
                     }
                     other => panic!("expected struct lit, got {other:?}"),
                 }
@@ -873,9 +941,18 @@ mod tests {
             other => panic!("expected let, got {other:?}"),
         }
         match &prog.fns[0].body[1] {
-            Stmt::Expr(Expr::Call { args, .. }) => {
-                assert_eq!(args[0], Expr::Field { base: Box::new(Expr::Ident("p".into())), field: "x".into() });
-            }
+            Stmt::Expr(expr) => match &expr.kind {
+                ExprKind::Call { args, .. } => {
+                    assert_eq!(
+                        args[0].kind,
+                        ExprKind::Field {
+                            base: Box::new(Expr::new(Span::ZERO, ExprKind::Ident("p".into()))),
+                            field: "x".into()
+                        }
+                    );
+                }
+                other => panic!("expected call, got {other:?}"),
+            },
             other => panic!("expected call, got {other:?}"),
         }
     }
@@ -887,7 +964,7 @@ mod tests {
             Stmt::FieldAssign { name, field, value } => {
                 assert_eq!(name, "p");
                 assert_eq!(field, "x");
-                assert_eq!(*value, Expr::Int(99));
+                assert_eq!(value.kind, ExprKind::Int(99));
             }
             other => panic!("expected field assign, got {other:?}"),
         }
@@ -935,7 +1012,7 @@ mod tests {
         let prog = parse("fn main() { let s = Shape::Circle; }").expect("parse failed");
         match &prog.fns[0].body[0] {
             Stmt::Let { init, .. } => {
-                assert_eq!(*init, Expr::VariantPath { enum_name: "Shape".into(), variant: "Circle".into() });
+                assert_eq!(init.kind, ExprKind::VariantPath { enum_name: "Shape".into(), variant: "Circle".into() });
             }
             other => panic!("expected variant path, got {other:?}"),
         }
@@ -945,15 +1022,18 @@ mod tests {
     fn match_expression_parses() {
         let prog = parse("fn main() { let x = match s { Shape::Circle => 1, Shape::Square => 2, _ => 0 }; }").expect("parse failed");
         match &prog.fns[0].body[0] {
-            Stmt::Let { init: Expr::Match { scrutinee, arms }, .. } => {
-                assert_eq!(**scrutinee, Expr::Ident("s".into()));
-                assert_eq!(arms.len(), 3);
-                assert_eq!(arms[0].pattern, Pattern::Variant { enum_name: "Shape".into(), variant: "Circle".into(), binding: None });
-                assert_eq!(arms[0].body, Expr::Int(1));
-                assert_eq!(arms[1].pattern, Pattern::Variant { enum_name: "Shape".into(), variant: "Square".into(), binding: None });
-                assert_eq!(arms[2].pattern, Pattern::Wildcard);
-                assert_eq!(arms[2].body, Expr::Int(0));
-            }
+            Stmt::Let { init, .. } => match &init.kind {
+                ExprKind::Match { scrutinee, arms } => {
+                    assert_eq!(scrutinee.kind, ExprKind::Ident("s".into()));
+                    assert_eq!(arms.len(), 3);
+                    assert_eq!(arms[0].pattern, Pattern::Variant { enum_name: "Shape".into(), variant: "Circle".into(), binding: None });
+                    assert_eq!(arms[0].body.kind, ExprKind::Int(1));
+                    assert_eq!(arms[1].pattern, Pattern::Variant { enum_name: "Shape".into(), variant: "Square".into(), binding: None });
+                    assert_eq!(arms[2].pattern, Pattern::Wildcard);
+                    assert_eq!(arms[2].body.kind, ExprKind::Int(0));
+                }
+                other => panic!("expected match, got {other:?}"),
+            },
             other => panic!("expected match, got {other:?}"),
         }
     }
@@ -962,13 +1042,16 @@ mod tests {
     fn meitei_mayek_match_parses() {
         let prog = parse("fn main() { let x = ꯃꯆꯨꯡ ꯈ { ꯀꯨꯝ::ꯃꯆꯥ => 1, _ => 0 }; }").expect("parse failed");
         match &prog.fns[0].body[0] {
-            Stmt::Let { init: Expr::Match { scrutinee, arms }, .. } => {
-                assert_eq!(**scrutinee, Expr::Ident("ꯈ".into()));
-                assert_eq!(arms.len(), 2);
-                assert_eq!(arms[0].pattern, Pattern::Variant { enum_name: "ꯀꯨꯝ".into(), variant: "ꯃꯆꯥ".into(), binding: None });
-                assert_eq!(arms[0].body, Expr::Int(1));
-                assert_eq!(arms[1].pattern, Pattern::Wildcard);
-            }
+            Stmt::Let { init, .. } => match &init.kind {
+                ExprKind::Match { scrutinee, arms } => {
+                    assert_eq!(scrutinee.kind, ExprKind::Ident("ꯈ".into()));
+                    assert_eq!(arms.len(), 2);
+                    assert_eq!(arms[0].pattern, Pattern::Variant { enum_name: "ꯀꯨꯝ".into(), variant: "ꯃꯆꯥ".into(), binding: None });
+                    assert_eq!(arms[0].body.kind, ExprKind::Int(1));
+                    assert_eq!(arms[1].pattern, Pattern::Wildcard);
+                }
+                other => panic!("expected match, got {other:?}"),
+            },
             other => panic!("expected match, got {other:?}"),
         }
     }
@@ -989,11 +1072,14 @@ mod tests {
     fn binding_pattern_parses() {
         let prog = parse("fn main() { let x = match o { Option::Some(v) => v * 2, Option::None => 0 }; }").expect("parse failed");
         match &prog.fns[0].body[0] {
-            Stmt::Let { init: Expr::Match { arms, .. }, .. } => {
-                assert_eq!(arms[0].pattern, Pattern::Variant { enum_name: "Option".into(), variant: "Some".into(), binding: Some("v".into()) });
-                assert_eq!(arms[1].pattern, Pattern::Variant { enum_name: "Option".into(), variant: "None".into(), binding: None });
-            }
-            other => panic!("expected match, got {other:?}"),
+            Stmt::Let { init, .. } => match &init.kind {
+                ExprKind::Match { arms, .. } => {
+                    assert_eq!(arms[0].pattern, Pattern::Variant { enum_name: "Option".into(), variant: "Some".into(), binding: Some("v".into()) });
+                    assert_eq!(arms[1].pattern, Pattern::Variant { enum_name: "Option".into(), variant: "None".into(), binding: None });
+                }
+                other => panic!("expected match, got {other:?}"),
+            },
+            other => panic!("expected let, got {other:?}"),
         }
     }
 
@@ -1002,7 +1088,14 @@ mod tests {
         let prog = parse("fn main() { let o = Option::Some(42); }").expect("parse failed");
         match &prog.fns[0].body[0] {
             Stmt::Let { init, .. } => {
-                assert_eq!(*init, Expr::VariantConstr { enum_name: "Option".into(), variant: "Some".into(), value: Box::new(Expr::Int(42)) });
+                assert_eq!(
+                    init.kind,
+                    ExprKind::VariantConstr {
+                        enum_name: "Option".into(),
+                        variant: "Some".into(),
+                        value: Box::new(Expr::new(Span::ZERO, ExprKind::Int(42)))
+                    }
+                );
             }
             other => panic!("expected variant constructor, got {other:?}"),
         }

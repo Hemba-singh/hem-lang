@@ -1,4 +1,4 @@
-use hem_parser::{parse, Expr, FnDecl, Program, Stmt};
+use hem_parser::{parse, Expr, ExprKind, FnDecl, Program, Stmt};
 use std::env;
 use std::fs;
 use std::path::PathBuf;
@@ -67,12 +67,62 @@ fn handle_run(path: Option<&str>) {
 
 fn build(path: &str) -> Result<PathBuf, String> {
     let src = fs::read_to_string(path).map_err(|e| format!("cannot read {path}: {e}"))?;
-    let program = parse(&src).map_err(|e| format!("{}: {} (near `{}`)", path, e.message, e.token_text))?;
+    let program = parse(&src).map_err(|e| render_parse_error(path, &src, &e))?;
+    let errors = hem_check::check(&program);
+    if !errors.is_empty() {
+        for e in &errors {
+            eprintln!("{}", render_check_error(path, &src, e));
+        }
+        eprintln!("error: could not compile `{path}` due to {} previous error{}", errors.len(), if errors.len() == 1 { "" } else { "s" });
+        std::process::exit(1);
+    }
     let rust_src = transpile(&program);
 
     let out = PathBuf::from(path).with_extension("rs");
     fs::write(&out, rust_src).map_err(|e| format!("cannot write {}: {e}", out.display()))?;
     Ok(out)
+}
+
+/// Render a check error as rustc-style `file:line:col` output with a source excerpt.
+fn render_check_error(path: &str, src: &str, e: &hem_check::CheckError) -> String {
+    render_spanned_error(path, src, e.span, &e.message)
+}
+
+/// Render a parse error with its offending token highlighted.
+fn render_parse_error(path: &str, src: &str, e: &hem_parser::ParseError) -> String {
+    render_spanned_error(
+        path,
+        src,
+        e.span,
+        &format!("error: {} (near `{}`)", e.message, e.token_text),
+    )
+}
+
+fn render_spanned_error(path: &str, src: &str, span: hem_lexer::Span, message: &str) -> String {
+    let (line, col, line_start) = line_col(src, span.start);
+    let line_text = src[line_start..]
+        .split('\n')
+        .next()
+        .unwrap_or("")
+        .trim_end_matches('\r');
+    // caret underline under the span, clamped to the current line
+    let col_end = {
+        let span_end_in_line = (span.end.min(src.len()) - line_start).max(col.saturating_sub(1));
+        span_end_in_line.max(col)
+    };
+    let width = (col_end - col.saturating_sub(1)).max(1);
+    let caret = format!("{}{}", " ".repeat(col.saturating_sub(1)), "^".repeat(width));
+    format!("{path}:{line}:{col}\n    {line_text}\n    {caret}\n    {message}")
+}
+
+/// byte offset -> 1-based (line, col, line_start_offset). Columns are chars, not bytes.
+fn line_col(src: &str, offset: usize) -> (usize, usize, usize) {
+    let clamped = offset.min(src.len());
+    let before = &src[..clamped];
+    let line = before.matches('\n').count() + 1;
+    let line_start = before.rfind('\n').map(|i| i + 1).unwrap_or(0);
+    let col = src[line_start..clamped].chars().count() + 1;
+    (line, col, line_start)
 }
 
 fn transpile(program: &Program) -> String {
@@ -260,10 +310,10 @@ fn transpile_stmt(out: &mut String, stmt: &Stmt, level: usize) {
 }
 
 fn is_stringy(e: &Expr) -> bool {
-    match e {
-        Expr::Str(_) => true,
+    match &e.kind {
+        ExprKind::Str(_) => true,
         // nested string concat like ("a" + x) + "b"
-        Expr::Binary { op: hem_parser::BinOp::Add, lhs, rhs } => {
+        ExprKind::Binary { op: hem_parser::BinOp::Add, lhs, rhs } => {
             is_stringy(lhs) || is_stringy(rhs)
         }
         _ => false,
@@ -271,11 +321,11 @@ fn is_stringy(e: &Expr) -> bool {
 }
 
 fn transpile_expr(out: &mut String, e: &Expr) {
-    match e {
-        Expr::Int(v) => out.push_str(&v.to_string()),
-        Expr::Float(v) => out.push_str(&v.to_string()),
-        Expr::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
-        Expr::Str(s) => {
+    match &e.kind {
+        ExprKind::Int(v) => out.push_str(&v.to_string()),
+        ExprKind::Float(v) => out.push_str(&v.to_string()),
+        ExprKind::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
+        ExprKind::Str(s) => {
             out.push('"');
             for c in s.chars() {
                 match c {
@@ -288,13 +338,13 @@ fn transpile_expr(out: &mut String, e: &Expr) {
             }
             out.push('"');
         }
-        Expr::Ident(name) => out.push_str(name),
-        Expr::Field { base, field } => {
+        ExprKind::Ident(name) => out.push_str(name),
+        ExprKind::Field { base, field } => {
             out.push('(');
             transpile_expr(out, base);
             out.push_str(&format!(".{field})"));
         }
-        Expr::StructLit { name, fields } => {
+        ExprKind::StructLit { name, fields } => {
             out.push_str(name);
             out.push_str(" { ");
             for (i, (fname, value)) in fields.iter().enumerate() {
@@ -304,13 +354,13 @@ fn transpile_expr(out: &mut String, e: &Expr) {
                 out.push_str(fname);
                 out.push_str(": ");
                 transpile_expr(out, value);
-                if matches!(value, Expr::Str(_)) {
+                if matches!(&value.kind, ExprKind::Str(_)) {
                     out.push_str(".to_string()");
                 }
             }
             out.push_str(" }");
         }
-        Expr::Binary { op, lhs, rhs } => {
+        ExprKind::Binary { op, lhs, rhs } => {
             let op_str = match op {
                 hem_parser::BinOp::Add => "+",
                 hem_parser::BinOp::Sub => "-",
@@ -342,7 +392,7 @@ fn transpile_expr(out: &mut String, e: &Expr) {
             }
             out.push(')');
         }
-        Expr::Unary { op, expr } => {
+        ExprKind::Unary { op, expr } => {
             let op_str = match op {
                 hem_parser::UnOp::Neg => "-",
                 hem_parser::UnOp::Not => "!",
@@ -352,7 +402,7 @@ fn transpile_expr(out: &mut String, e: &Expr) {
             transpile_expr(out, expr);
             out.push(')');
         }
-        Expr::Array(items) => {
+        ExprKind::Array(items) => {
             out.push_str("vec![");
             for (i, item) in items.iter().enumerate() {
                 if i > 0 {
@@ -362,14 +412,14 @@ fn transpile_expr(out: &mut String, e: &Expr) {
             }
             out.push(']');
         }
-        Expr::Index { base, index } => {
+        ExprKind::Index { base, index } => {
             out.push('(');
             transpile_expr(out, base);
             out.push_str("[(");
             transpile_expr(out, index);
             out.push_str(") as usize])");
         }
-        Expr::Call { callee, args } => {
+        ExprKind::Call { callee, args } => {
             // len() takes the array by reference
             if callee == "len" && args.len() == 1 {
                 out.push_str("len(&(");
@@ -386,16 +436,16 @@ fn transpile_expr(out: &mut String, e: &Expr) {
                 transpile_expr(out, a);
                 // Hem str is Rust String, so bare literals passed as
                 // arguments need to be owned
-                if matches!(a, Expr::Str(_)) {
+                if matches!(&a.kind, ExprKind::Str(_)) {
                     out.push_str(".to_string()");
                 }
             }
             out.push(')');
         }
-        Expr::VariantPath { enum_name, variant } => {
+        ExprKind::VariantPath { enum_name, variant } => {
             out.push_str(&format!("{enum_name}::{variant}"));
         }
-        Expr::VariantConstr {
+        ExprKind::VariantConstr {
             enum_name,
             variant,
             value,
@@ -410,7 +460,7 @@ fn transpile_expr(out: &mut String, e: &Expr) {
             }
             out.push(')');
         }
-        Expr::Match { scrutinee, arms } => {
+        ExprKind::Match { scrutinee, arms } => {
             // clone the scrutinee so payload bindings are owned values
             out.push_str("{ match ");
             transpile_expr(out, scrutinee);
@@ -431,7 +481,7 @@ fn transpile_expr(out: &mut String, e: &Expr) {
                 out.push_str(" => ");
                 transpile_expr(out, &arm.body);
                 // Hem str is Rust String, so bare literal arm bodies need ownership
-                if matches!(arm.body, Expr::Str(_)) {
+                if matches!(&arm.body.kind, ExprKind::Str(_)) {
                     out.push_str(".to_string()");
                 }
                 out.push_str(",\n");

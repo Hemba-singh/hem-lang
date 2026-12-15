@@ -3,5 +3,6 @@ resolver = "2"
 members = [
     "hem_lexer",
     "hem_parser",
+    "hem_check",
     "hemc",
 ]

@@ -64,15 +64,32 @@ pub enum TokenKind {
     Unknown,
 }
 
+/// Byte-offset range in the source a token (or AST node) came from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Span {
+    pub start: usize,
+    pub end: usize,
+}
+
+impl Span {
+    pub const ZERO: Span = Span { start: 0, end: 0 };
+
+    /// Smallest span covering both `self` and `other`.
+    pub fn join(self, other: Span) -> Span {
+        Span { start: self.start.min(other.start), end: self.end.max(other.end) }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Token {
     pub kind: TokenKind,
     pub text: String,
+    pub span: Span,
 }
 
 impl Token {
-    fn new(kind: TokenKind, text: &str) -> Token {
-        Token { kind, text: text.to_string() }
+    fn new(kind: TokenKind, text: &str, span: Span) -> Token {
+        Token { kind, text: text.to_string(), span }
     }
 }
 
@@ -202,7 +219,10 @@ impl<'a> Cursor<'a> {
                 self.bump();
                 loop {
                     match self.bump() {
-                        None => return Token::new(TokenKind::Unknown, self.slice_from(start)),
+                        None => {
+                            let span = Span { start, end: self.pos };
+                            return Token::new(TokenKind::Unknown, self.slice_from(start), span);
+                        }
                         Some('"') => break,
                         Some('\\') => {
                             self.bump();
@@ -215,9 +235,11 @@ impl<'a> Cursor<'a> {
             Some(c) if is_ident_start(c) => {
                 self.bump();
                 self.eat_while(is_ident_continue);
+                let span = Span { start, end: self.pos };
                 return Token::new(
                     keyword_kind(self.slice_from(start)).unwrap_or(TokenKind::Ident),
                     self.slice_from(start),
+                    span,
                 );
             }
             Some(c) if c.is_ascii_digit() => {
@@ -283,7 +305,7 @@ impl<'a> Cursor<'a> {
             Some(':') => self.single(TokenKind::Colon),
             Some(_) => self.single(TokenKind::Unknown),
         };
-        Token::new(kind, self.slice_from(start))
+        Token::new(kind, self.slice_from(start), Span { start, end: self.pos })
     }
 
     fn match_second(&mut self, next: char, if_yes: TokenKind, if_no: TokenKind) -> TokenKind {
