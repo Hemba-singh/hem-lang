@@ -467,8 +467,8 @@ impl<'p> Checker<'p> {
                         Some(info.ret.clone())
                     }
                     None => {
-                        // `print` and `len` are builtins handled by the transpiler
-                        if callee == "print" {
+                        // `print`, `print_str` and `len` are builtins handled by the transpiler
+                        if callee == "print" || callee == "print_str" {
                             for a in args {
                                 self.infer(a);
                             }

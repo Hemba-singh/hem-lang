@@ -4,17 +4,112 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
 
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+
 fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
     match args.first().map(|s| s.as_str()) {
         Some("build") => handle_build(args.get(1).map(|s| s.as_str())),
         Some("run") => handle_run(args.get(1).map(|s| s.as_str())),
-        _ => print_usage(),
+        Some("check") => handle_check(args.get(1).map(|s| s.as_str())),
+        Some("new") => handle_new(args.get(1).map(|s| s.as_str())),
+        Some("--version") | Some("-V") => println!("hemc {VERSION}"),
+        Some("--help") | Some("-h") | Some("help") | None => print_usage(),
+        Some(other) => {
+            // `hemc foo.hem` is shorthand for `hemc run foo.hem`
+            if other.ends_with(".hem") {
+                handle_run(args.first().map(|s| s.as_str()));
+            } else {
+                eprintln!("error: unknown command `{other}`\n");
+                print_usage();
+                std::process::exit(1);
+            }
+        }
     }
 }
 
 fn print_usage() {
-    eprintln!("usage: hemc build <file.hem> | hemc run <file.hem>");
+    println!(
+        "hem {VERSION} — the Hem compiler
+
+Usage: hem <command> [<file.hem>]
+
+Commands:
+  run <file.hem>     compile and run a Hem program
+  build <file.hem>   compile to Rust source (writes <file>.rs next to <file>.hem)
+  check <file.hem>   parse and type-check without compiling
+  new <name>         create a new Hem project in <name>/ with a starter main.hem
+
+Options:
+  -h, --help         show this help
+  -V, --version      show version
+
+Tip: `hem hello.hem` is shorthand for `hem run hello.hem`.
+
+Hem needs a Rust toolchain (rustc) on your PATH to compile programs.
+Install it from https://rustup.rs if you don't have one."
+    );
+}
+
+fn handle_check(path: Option<&str>) {
+    let Some(path) = path else {
+        print_usage();
+        std::process::exit(1);
+    };
+    let src = match fs::read_to_string(path) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("error: cannot read {path}: {e}");
+            std::process::exit(1);
+        }
+    };
+    let program = match parse(&src) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("{}", render_parse_error(path, &src, &e));
+            std::process::exit(1);
+        }
+    };
+    let errors = hem_check::check(&program);
+    if errors.is_empty() {
+        println!("{path}: no errors found");
+    } else {
+        for e in &errors {
+            eprintln!("{}", render_check_error(path, &src, e));
+        }
+        eprintln!("error: could not check `{path}` due to {} previous error{}", errors.len(), if errors.len() == 1 { "" } else { "s" });
+        std::process::exit(1);
+    }
+}
+
+fn handle_new(path: Option<&str>) {
+    let Some(name) = path else {
+        print_usage();
+        std::process::exit(1);
+    };
+    if name.is_empty() || name.contains(['/', '\\', ':']) || name == ".." || name.starts_with('.') {
+        eprintln!("error: invalid project name `{name}`");
+        std::process::exit(1);
+    }
+    let dir = PathBuf::from(name);
+    if dir.exists() {
+        eprintln!("error: `{name}` already exists");
+        std::process::exit(1);
+    }
+    let src_dir = dir.join("src");
+    if let Err(e) = fs::create_dir_all(&src_dir) {
+        eprintln!("error: cannot create {name}/: {e}");
+        std::process::exit(1);
+    }
+    let main_hem = "fn main() {\n    print_str(\"Hello from Hem!\");\n}\n";
+    if let Err(e) = fs::write(src_dir.join("main.hem"), main_hem) {
+        eprintln!("error: cannot write {name}/src/main.hem: {e}");
+        std::process::exit(1);
+    }
+    println!("created new Hem project in {name}/");
+    println!();
+    println!("run it with:");
+    println!("  hem run {name}/src/main.hem");
 }
 
 fn handle_build(path: Option<&str>) {
@@ -129,6 +224,7 @@ fn transpile(program: &Program) -> String {
     let mut out = String::new();
     out.push_str(
         "fn print<T: std::fmt::Display>(x: T) { println!(\"{}\", x); }\n\n\
+         fn print_str(x: String) { println!(\"{}\", x); }\n\n\
          fn len<T>(v: &Vec<T>) -> i64 { v.len() as i64 }\n\n",
     );
     for s in &program.structs {

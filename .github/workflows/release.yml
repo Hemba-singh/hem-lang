@@ -1,0 +1,52 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: build (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            os: ubuntu-latest
+            artifact: hem-linux-x86_64
+            exe: hemc
+          - target: aarch64-apple-darwin
+            os: macos-latest
+            artifact: hem-macos-arm64
+            exe: hemc
+          - target: x86_64-pc-windows-msvc
+            os: windows-latest
+            artifact: hem-windows-x86_64
+            exe: hemc.exe
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - run: cargo build --release --target ${{ matrix.target }}
+        working-directory: hem-lang
+      - name: Package
+        shell: bash
+        run: |
+          mkdir -p dist/hem
+          cp hem-lang/target/${{ matrix.target }}/release/${{ matrix.exe }} dist/hem/
+          cp README.md dist/hem/
+          tar -czf ${{ matrix.artifact }}.tar.gz -C dist hem
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.artifact }}.tar.gz
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ matrix.artifact }}.tar.gz
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

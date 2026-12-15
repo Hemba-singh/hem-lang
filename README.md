@@ -13,44 +13,81 @@ supports two ways to write code:
 Identifiers can use Meitei Mayek letters too. The entry point is `main`
 (English) or `ꯆꯨꯡꯃꯥꯢ` (Manipuri, *chumgay* — "inside the house").
 
-## Toolchain
+## Quick start
 
-Hem is a self-contained Cargo workspace (nested inside a rustc checkout, but
-it doesn't touch it — build it from `hem-lang/`):
+Install Hem with one command (prebuilt binaries, no Rust needed to download
+them — you'll just need `rustc` to actually compile programs, see below):
+
+**Windows (PowerShell):**
+
+```powershell
+irm https://raw.githubusercontent.com/Hemba-singh/hem-lang/main/install.ps1 | iex
+```
+
+**macOS / Linux:**
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Hemba-singh/hem-lang/main/install.sh | sh
+```
+
+Or grab a binary by hand from the
+[releases page](https://github.com/Hemba-singh/hem-lang/releases) and put
+`hemc` on your PATH.
+
+**From source** (needs Rust ≥ 1.75):
+
+```sh
+git clone https://github.com/Hemba-singh/hem-lang.git
+cd hem-lang
+cargo build --release
+# binary: target/release/hemc (or hemc.exe on Windows)
+```
+
+### Your first program
+
+```sh
+hemc new hello          # creates hello/src/main.hem
+hemc run hello/src/main.hem
+# Hello from Hem!
+```
+
+## Requirements
+
+Hem is a transpiler: it turns `.hem` files into Rust source and invokes
+`rustc` to compile them. You need a working **Rust toolchain** on your PATH
+(`rustc` ≥ 1.75) — install it from [rustup.rs](https://rustup.rs). Hem itself
+is a single static binary.
 
 ```
 hem-lang/
-├── hem_lexer/    tokens (rustc_lexer-style cursor)
+├── hem_lexer/    tokens (rustc_lexer-style cursor, spans)
 ├── hem_parser/   recursive-descent parser → AST
-├── hemc/         transpiler + driver
+├── hem_check/    symbol table + type checker
+├── hemc/         transpiler + driver (the `hemc` binary)
 └── examples/     .hem sample programs
 ```
 
-You need a working **Rust toolchain** (`rustc` + `cargo` ≥ 1.75) on your PATH:
-Hem compiles its own crates with Cargo, then hands the generated `.rs` to
-`rustc` directly.
-
-## Install
-
-```powershell
-# from hem-lang/
-cargo build --release
-```
-
-The binary lands at `target/release/hemc.exe`. Put it on your PATH, or call it
-by full path / with `cargo run -p hemc --` from inside the workspace.
-
 ## Usage
 
-```powershell
-# compile a .hem file to Rust source (writes file.rs next to file.hem)
-hemc build path\to\program.hem
+```
+hem 0.1.0 — the Hem compiler
 
-# compile AND run it
-hemc run path\to\program.hem
+Usage: hem <command> [<file.hem>]
+
+Commands:
+  run <file.hem>     compile and run a Hem program
+  build <file.hem>   compile to Rust source (writes <file>.rs next to <file>.hem)
+  check <file.hem>   parse and type-check without compiling
+  new <name>         create a new Hem project in <name>/ with a starter main.hem
 ```
 
-Run an example:
+Tips:
+- `hemc hello.hem` is shorthand for `hemc run hello.hem`
+- errors point at the exact spot: `file:line:col`, the source line, and a
+  `^^^^` caret underneath — both for parse errors and type errors
+- `hemc check` is handy in an editor/CI: it validates without compiling
+
+Run an example from a checkout:
 
 ```powershell
 cargo run -p hemc -- run examples\option.hem
@@ -60,7 +97,7 @@ cargo run -p hemc -- run examples\option.hem
 
 - `let x = expr;` — variable (semicolons required after every statement;
   use `return expr;` to return, there is no bare trailing expression)
-- `print(expr);` and `print_str(expr);` — output
+- `print(expr);` — output (any printable value)
 - `if cond { ... } else { ... }`, `while cond { ... }`
 - `for i in start..end { ... }` — half-open range
 - Arrays with `.len()` and indexing `a[i]`
@@ -77,7 +114,7 @@ Types: `int` (i64), `float` (f64), `bool`, `str` (String).
 
 ```hem
 fn main() {
-    print_str("Hello from Hem!");
+    print("Hello from Hem!");
 }
 ```
 
@@ -132,15 +169,18 @@ All runnable with `cargo run -p hemc -- run examples/<name>.hem`:
 cargo test --workspace
 ```
 
-`hem_lexer` has 14 token tests and `hem_parser` has 24 AST tests (expressions,
-control flow, functions, structs, enums, payload variants, binding patterns).
+`hem_lexer` has 14 token tests, `hem_parser` has 24 AST tests (expressions,
+control flow, functions, structs, enums, payload variants, binding patterns),
+and `hem_check` has 15 type-checker tests (name resolution, arity, type
+mismatches, match arms, spans).
 
 ## Status / roadmap
 
-Working today: lexer, parser, transpiler, regression suite.
-Natural next steps: real type checking with good error messages, `Option`
-prelude (no need to re-declare it), methods on structs, slices/`Vec` growth,
-a REPL, and eventually self-hosting the compiler in Hem.
+Working today: lexer, parser, type checker with rustc-style spanned errors,
+transpiler, CLI (`run`/`build`/`check`/`new`), release pipeline.
+Natural next steps: `Option` prelude (no need to re-declare it), methods on
+structs, slices/`Vec` growth, a REPL, and eventually self-hosting the
+compiler in Hem.
 
 ## License
 
