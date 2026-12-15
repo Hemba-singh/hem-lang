@@ -76,7 +76,7 @@ hem-lang/
 ## Usage
 
 ```
-hem 0.1.0 — the Hem compiler
+hem 0.2.0 — the Hem compiler
 
 Usage: hem <command> [<file.hem>]
 

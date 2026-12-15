@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "hem_check"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "hem_lexer",
  "hem_parser",
@@ -12,7 +12,7 @@ dependencies = [
 
 [[package]]
 name = "hem_interp"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "hem_check",
  "hem_lexer",
@@ -21,18 +21,18 @@ dependencies = [
 
 [[package]]
 name = "hem_lexer"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "hem_parser"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "hem_lexer",
 ]
 
 [[package]]
 name = "hemc"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "hem_check",
  "hem_interp",
