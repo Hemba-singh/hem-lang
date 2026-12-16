@@ -627,7 +627,7 @@ impl Parser {
                 let end = self.expect(TokenKind::RBrace)?.span;
                 Ok(Expr::new(start.join(end), ExprKind::Match { scrutinee: Box::new(scrutinee), arms }))
             }
-            TokenKind::Ident => {
+            TokenKind::Ident | TokenKind::Print | TokenKind::Input | TokenKind::Len | TokenKind::Typeof => {
                 let tok = self.bump();
                 let name = tok.text;
                 if self.peek_kind() == TokenKind::ColonColon {

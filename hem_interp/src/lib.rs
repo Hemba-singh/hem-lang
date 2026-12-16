@@ -7,6 +7,7 @@
 use hem_parser::{Expr, ExprKind, Pattern, Program, Stmt};
 use std::collections::HashMap;
 use std::fmt;
+use std::io::{self, BufRead};
 use std::rc::Rc;
 
 #[derive(Clone, Debug)]
@@ -595,6 +596,28 @@ impl<'src> Interp<'src> {
                         args[0].span,
                     )),
                 };
+            }
+            "input" | "ꯍꯪꯕ" if args.len() == 1 => {
+                let prompt = self.eval(&args[0])?;
+                let prompt_str = match prompt {
+                    Value::Str(s) => s,
+                    other => {
+                        return Err(self.err(
+                            format!("`input()` expects a string prompt, got `{}`", other.type_name()),
+                            args[0].span,
+                        ));
+                    }
+                };
+                print!("{prompt_str}");
+                let stdin = io::stdin();
+                let line = stdin.lock().lines().next().unwrap_or(Ok(String::new())).map_err(|e| {
+                    self.err(format!("input error: {e}"), span)
+                })?;
+                return Ok(Value::Str(line));
+            }
+            "typeof" | "ꯃꯈꯜ" if args.len() == 1 => {
+                let v = self.eval(&args[0])?;
+                return Ok(Value::Str(v.type_name().to_string()));
             }
             _ => {}
         }

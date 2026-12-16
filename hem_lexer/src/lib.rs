@@ -12,24 +12,50 @@ pub enum TokenKind {
     Str,
 
     // Keywords
-    Fn,
     Let,
-    If,
-    Else,
-    While,
+    Var,
+    Const,
+    Fn,
     Return,
-    True,
-    False,
+    If,
+    ElseIf,
+    Else,
+    Match,
+    While,
     For,
     In,
+    Break,
+    Continue,
+    True,
+    False,
+    Null,
+    And,
+    Or,
+    Not,
     DotDot,
     Struct,
     Enum,
-    Match,
     FatArrow,
     ColonColon,
     Pipe,
     Dot,
+
+    // Additional types and built-ins
+    Bool,
+    Number,
+    List,
+    Map,
+    Use,
+    Pub,
+    Mod,
+    As,
+    Try,
+    Catch,
+    Throw,
+    Input,
+    Typeof,
+    Len,
+    Print,
 
     // Symbols
     Plus,
@@ -109,35 +135,106 @@ pub fn tokenize(src: &str) -> Vec<Token> {
 
 fn keyword_kind(text: &str) -> Option<TokenKind> {
     Some(match text {
-        "fn" => TokenKind::Fn,
+        // Declarations
         "let" => TokenKind::Let,
-        "if" => TokenKind::If,
-        "else" => TokenKind::Else,
-        "while" => TokenKind::While,
+        "ꯊꯝꯕ" => TokenKind::Let,           // thamba — "keep/place"
+        "ꯄꯥꯅ" => TokenKind::Let,                  // paan — "hold/keep"
+        "var" => TokenKind::Var,
+        "mut" => TokenKind::Var,
+        "ꯍꯣꯡꯕ" => TokenKind::Var,          // hongba — "change/vary"
+        "const" => TokenKind::Const,
+        "ꯑꯀꯛꯅꯕ" => TokenKind::Const,      // akaknaba — "fixed/definite"
+        "fn" => TokenKind::Fn,
+        "ꯊꯕꯛ" => TokenKind::Fn,           // thabak — "work/action"
+        "ꯐꯧ" => TokenKind::Fn,                    // phou — "function"
         "return" => TokenKind::Return,
-        "true" => TokenKind::True,
-        "false" => TokenKind::False,
+        "ꯍꯜꯂꯛꯄ" => TokenKind::Return,     // hallakpa — "come back/return"
+        "ꯍꯜꯂꯨ" => TokenKind::Return,            // hallu — "give back"
 
-        // Manipuri (Meitei Mayek) keywords
-        "ꯐꯧ" => TokenKind::Fn,          // phou  — "function" (work/deed)
-        "ꯄꯥꯅ" => TokenKind::Let,        // paan  — "hold/keep" (declare)
-        "ꯑꯔꯥ" => TokenKind::If,         // ara   — "if" (case/condition)
-        "ꯑꯇꯣꯅꯥ" => TokenKind::Else,      // atona — "otherwise"
-        "ꯂꯨꯞ" => TokenKind::While,       // lup   — "loop"
-        "ꯍꯜꯂꯨ" => TokenKind::Return,     // hallu — "give back"
-        "ꯃꯥꯟꯅ" => TokenKind::True,       // manna — "true/correct"
-        "ꯑꯆꯨꯕ" => TokenKind::False,      // achuba — "false/wrong"
-        "for" => TokenKind::For,
-        "in" => TokenKind::In,
-        "ꯀꯥ" => TokenKind::For,          // kaa — "pass through/iterate"
-        "ꯅꯤ" => TokenKind::In,           // ni — "in/within"
-
-        "struct" => TokenKind::Struct,
-        "ꯀꯨꯝꯍꯧ" => TokenKind::Struct,   // kumhei — "shape/form" (struct)
-        "enum" => TokenKind::Enum,
-        "ꯆꯩꯐꯥ" => TokenKind::Enum,     // cheifa — "kind/sort" (enum)
+        // Control Flow
+        "if" => TokenKind::If,
+        "ꯀꯔꯤꯒꯨꯝꯕ" => TokenKind::If,      // karigumba — "if"
+        "ꯑꯔꯥ" => TokenKind::If,                   // ara — "if"
+        "else if" => TokenKind::ElseIf,
+        "else" => TokenKind::Else,
+        "ꯅꯠꯇ꯭ꯔꯒ" => TokenKind::Else,     // nattraga — "otherwise/else"
+        "ꯑꯇꯣꯅꯥ" => TokenKind::Else,     // arinaba — "otherwise/else"
         "match" => TokenKind::Match,
-        "ꯃꯆꯨꯡ" => TokenKind::Match,      // machum — "according to" (match)
+        "ꯆꯥꯡꯗꯝꯅꯕ" => TokenKind::Match,   // changdamnaba — "compare/match"
+        "ꯃꯆꯨꯡ" => TokenKind::Match,             // machum — "according to"
+        "while" => TokenKind::While,
+        "ꯃꯇꯝꯗ" => TokenKind::While,        // matamda — "during/while"
+        "ꯂꯨꯞ" => TokenKind::While,       // lütong — "during/while" (used in manipuri.hem)
+        "ꯂꯨꯞꯏ" => TokenKind::While,     // lütirī — "during/while" (also used)
+        "for" => TokenKind::For,
+        "ꯈꯨꯗꯤꯡꯃꯛ" => TokenKind::For,     // khudingmak — "each/every"
+        "ꯀꯥ" => TokenKind::For,                   // kaa — "pass through/iterate"
+        "in" => TokenKind::In,
+        "ꯃꯅꯨꯡꯗ" => TokenKind::In,         // manungda — "inside/in"
+        "ꯅꯤ" => TokenKind::In,                     // ni — "in/within"
+        "break" => TokenKind::Break,
+        "ꯂꯦꯞꯄ" => TokenKind::Break,       // leppa — "stop/halt"
+        "continue" => TokenKind::Continue,
+        "ꯃꯈꯥꯆꯠꯄ" => TokenKind::Continue,  // makhachatpa — "go forward/continue"
+
+        // Literals & Logic
+        "true" => TokenKind::True,
+        "ꯑꯆꯨꯝꯕ" => TokenKind::True,       // achumba — "true/correct"
+        "ꯃꯥꯟꯅ" => TokenKind::True,              // manna — "true/correct"
+        "false" => TokenKind::False,
+        "ꯑꯔꯥꯟꯕ" => TokenKind::False,      // aranba — "false/wrong"
+        "ꯑꯆꯨꯕ" => TokenKind::False,              // achuba — "false/wrong"
+        "null" => TokenKind::Null,
+        "ꯁꯨꯟꯌ" => TokenKind::Null,        // shunya — "void/empty"
+        "and" => TokenKind::And,
+        "ꯑꯃꯁꯨꯡ" => TokenKind::And,       // amasung — "and"
+        "or" => TokenKind::Or,
+        "not" => TokenKind::Not,
+        "ꯅꯠꯇꦦ" => TokenKind::Not,         // natte — "is not"
+
+        // Modules & Error Handling
+        "use" => TokenKind::Use,
+        "import" => TokenKind::Use,
+        "ꯄꯨꯁꯤꯜꯂꯛꯄ" => TokenKind::Use, // pushillakpa — "bring in/import"
+        "pub" => TokenKind::Pub,
+        "export" => TokenKind::Pub,
+        "ꯃꯤꯌꯥꯝꯒꯤ" => TokenKind::Pub, // miyamgi — "public/for all"
+        "mod" => TokenKind::Mod,
+        "ꯀꯥꯡꯂꯨꯞ" => TokenKind::Mod,     // kanglup — "group/module"
+        "as" => TokenKind::As,
+        "ꯑꯣꯏꯅ" => TokenKind::As,         // oina — "as"
+        "try" => TokenKind::Try,
+        "ꯍꯣꯠꯅꯕ" => TokenKind::Try,               // hotnaba — "try/attempt"
+        "catch" => TokenKind::Catch,
+        "ꯐꯥꯕ" => TokenKind::Catch,                // phaba — "catch"
+        "throw" => TokenKind::Throw,
+        "err" => TokenKind::Throw,
+        "ꯑꯁꯣꯏꯕ" => TokenKind::Throw,           // asoiba — "error/fault"
+
+        // Type aliases (identifiers that can be shadowed)
+        "num" => TokenKind::Number,
+        // Struct and Enum declarations (keywords)
+        "struct" => TokenKind::Struct,
+        "ꯀꯨꯝꯍꯧ" => TokenKind::Struct,           // kumhei — "shape/form"
+        "enum" => TokenKind::Enum,
+        "ꯆꯩꯐꯥ" => TokenKind::Enum,               // cheifa — "kind/sort"
+
+        // Built-ins
+        "print" => TokenKind::Print,
+        "ꯐꯣꯡꯗꯣꯛꯄ" => TokenKind::Print,        // phongdokpa — "print"
+        "input" => TokenKind::Input,
+        "ꯍꯪꯕ" => TokenKind::Input,               // hangba — "input"
+        "typeof" => TokenKind::Typeof,
+        "ꯃꯈꯜ" => TokenKind::Typeof,             // makhal — "typeof"
+        "len" => TokenKind::Len,
+
+        // Meitei Mayek type aliases (number, str, bool, list, map)
+        "ꯃꯁꯤꯡ" => TokenKind::Number,            // mashing — "number/count"
+        "ꯋꯥꯍꯩ" => TokenKind::Str,               // wahei — "word/text"
+        "ꯑꯆꯨꯝ" => TokenKind::Bool,             // achum — "bool type"
+        "ꯄꯔꯤꯡ" => TokenKind::List,              // paring — "list/array"
+        "ꯄꯨꯟꯁꯤꯟꯕ" => TokenKind::Map,          // punshinba — "collection/bundle/map"
+
         _ => return None,
     })
 }
@@ -158,6 +255,11 @@ fn in_meitei_mayek(c: char) -> bool {
 
 fn in_meitei_mayek_letters(c: char) -> bool {
     ('\u{ABC0}'..='\u{ABFA}').contains(&c) || ('\u{AAE0}'..='\u{AAF2}').contains(&c)
+}
+
+// Meitei Mayek digits: U+ABF0..=U+ABF9 (꯰..꯹)
+fn is_meitei_digit(c: char) -> bool {
+    ('\u{ABF0}'..='\u{ABF9}').contains(&c)
 }
 
 struct Cursor<'a> {
@@ -242,9 +344,9 @@ impl<'a> Cursor<'a> {
                     span,
                 );
             }
-            Some(c) if c.is_ascii_digit() => {
+            Some(c) if c.is_ascii_digit() || is_meitei_digit(c) => {
                 self.bump();
-                self.eat_while(|c| c.is_ascii_digit());
+                self.eat_while(|c| c.is_ascii_digit() || is_meitei_digit(c));
                 if self.peek() == Some('.') && self.second().is_some_and(|c| c.is_ascii_digit()) {
                     self.bump();
                     self.eat_while(|c| c.is_ascii_digit());
@@ -455,7 +557,7 @@ mod tests {
         assert_eq!(
             toks.iter().map(|t| t.kind).collect::<Vec<_>>(),
             vec![
-                TokenKind::Ident,
+                TokenKind::Print,
                 TokenKind::LParen,
                 TokenKind::Str,
                 TokenKind::RParen,
@@ -530,7 +632,7 @@ mod tests {
                 TokenKind::Int,
                 TokenKind::RBracket,
                 TokenKind::Semi,
-                TokenKind::Ident,
+                TokenKind::Print,
                 TokenKind::LParen,
                 TokenKind::Ident,
                 TokenKind::LBracket,
@@ -574,7 +676,7 @@ mod tests {
                 TokenKind::Int,
                 TokenKind::RBrace,
                 TokenKind::Semi,
-                TokenKind::Ident,
+                TokenKind::Print,
                 TokenKind::LParen,
                 TokenKind::Ident,
                 TokenKind::Dot,

@@ -467,7 +467,7 @@ impl<'p> Checker<'p> {
                         Some(info.ret.clone())
                     }
                     None => {
-                        // `print`, `print_str` and `len` are builtins handled by the transpiler
+                        // `print`, `print_str`, `len`, `input`, `typeof` are builtins
                         if callee == "print" || callee == "print_str" {
                             for a in args {
                                 self.infer(a);
@@ -480,6 +480,28 @@ impl<'p> Checker<'p> {
                             } else {
                                 self.errors.push(CheckError::new(
                                     format!("`len` takes exactly 1 argument, but {} were given", args.len()),
+                                    e.span,
+                                ));
+                                None
+                            }
+                        } else if callee == "input" {
+                            if args.len() == 0 {
+                                self.errors.push(CheckError::new(
+                                    "input expects a prompt string argument".to_string(),
+                                    e.span,
+                                ));
+                                None
+                            } else {
+                                self.infer(&args[0]);
+                                Some(Ty::Str)
+                            }
+                        } else if callee == "typeof" || callee == "ꯃꯈꯜ" {
+                            if args.len() == 1 {
+                                self.infer(&args[0]);
+                                Some(Ty::Str)
+                            } else {
+                                self.errors.push(CheckError::new(
+                                    format!("`typeof` takes exactly 1 argument, but {} were given", args.len()),
                                     e.span,
                                 ));
                                 None
@@ -930,6 +952,10 @@ fn map_ty(ty: &str) -> Ty {
         "float" => Ty::Float,
         "bool" => Ty::Bool,
         "str" => Ty::Str,
+        // Type aliases (Meitei Mayek & ASCII)
+        "num" | "ꯃꯁꯤꯡ" => Ty::Float,          // num/mashing: number (flexible, defaults to float)
+        "list" | "ꯄꯔꯤꯡ" => Ty::Array(Box::new(Ty::Named("T".into()))), // list/paring: generic array
+        "map" | "ꯄꯨꯟꯁꯤꯟꯕ" => Ty::Named("T".into()), // map/punshinba: generic map
         other => Ty::Named(other.to_string()),
     }
 }
